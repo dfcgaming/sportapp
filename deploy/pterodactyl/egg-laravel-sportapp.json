@@ -1,0 +1,126 @@
+{
+  "_comment": "Pterodactyl egg for the two-person Sportmaat Laravel app. Import into a Nest, then set the server Git repository and Cloudflare Tunnel token.",
+  "meta": {
+    "version": "PTDL_v2",
+    "update_url": null
+  },
+  "exported_at": "2026-11-30T00:00:00+01:00",
+  "name": "Laravel Sportmaat + Cloudflare Tunnel",
+  "author": "dfcgaming",
+  "description": "Laravel 12 sports availability scheduler with an outbound Cloudflare Tunnel in the same container.",
+  "features": null,
+  "docker_images": {
+    "PHP 8.3 (Parkervcp)": "ghcr.io/parkervcp/yolks:php_8.3"
+  },
+  "file_denylist": [
+    ".env",
+    "vendor",
+    "storage/logs"
+  ],
+  "startup": "bash /home/container/.pterodactyl/start.sh",
+  "config": {
+    "files": "{}",
+    "startup": "{\"done\":\"Server running\",\"userInteraction\":[]}",
+    "logs": "{\"custom\":false,\"location\":\"logs/latest.log\"}",
+    "stop": "^C"
+  },
+  "scripts": {
+    "installation": {
+      "script": "#!/bin/bash\nset -euo pipefail\ncd /mnt/server\ncommand -v curl >/dev/null || { echo 'The selected PHP yolk must include curl.' >&2; exit 1; }\ncommand -v git >/dev/null || { echo 'The selected PHP yolk must include git.' >&2; exit 1; }\nARCH=amd64; [ \"$(uname -m)\" = aarch64 ] && ARCH=arm64\nmkdir -p .pterodactyl/bin\ncurl -fsSL \"https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${ARCH}\" -o .pterodactyl/bin/cloudflared\nchmod 0755 .pterodactyl/bin/cloudflared\nif [ -z \"${GIT_REPOSITORY}\" ]; then echo 'Set GIT_REPOSITORY to the app repository URL.' >&2; exit 1; fi\nif [ ! -f artisan ]; then git clone --depth 1 --branch \"${GIT_BRANCH}\" \"${GIT_REPOSITORY}\" /tmp/sportapp && cp -a /tmp/sportapp/. /mnt/server/; fi\nmkdir -p storage/framework/{cache/data,sessions,views} storage/logs bootstrap/cache database .pterodactyl\ntouch database/database.sqlite\nchmod -R u+rwX storage bootstrap/cache database\nif [ ! -f .env ]; then php -r '\n$env=[\"APP_NAME\"=>\"Sportmaat\",\"APP_ENV\"=>\"production\",\"APP_KEY\"=>\"base64:\".base64_encode(random_bytes(32)),\"APP_DEBUG\"=>\"false\",\"APP_URL\"=>getenv(\"APP_URL\"),\"LOG_CHANNEL\"=>\"stderr\",\"DB_CONNECTION\"=>\"sqlite\",\"DB_DATABASE\"=>\"/home/container/database/database.sqlite\",\"SESSION_DRIVER\"=>\"file\",\"CACHE_STORE\"=>\"file\",\"QUEUE_CONNECTION\"=>\"sync\",\"SPORT_USER_1_USERNAME\"=>getenv(\"SPORT_USER_1_USERNAME\"),\"SPORT_USER_1_PASSWORD\"=>getenv(\"SPORT_USER_1_PASSWORD\"),\"SPORT_USER_2_USERNAME\"=>getenv(\"SPORT_USER_2_USERNAME\"),\"SPORT_USER_2_PASSWORD\"=>getenv(\"SPORT_USER_2_PASSWORD\")]; foreach($env as $k=>$v){if($v===false)$v=\"\"; file_put_contents(\".env\",$k.\"=\".\"\\\"\".str_replace([\"\\\\\",\"\\\"\",\"\\n\",\"\\r\"],[\"\\\\\\\\\",\"\\\\\\\"\",\"\\\\n\",\"\\\\r\"],$v).\"\\\"\\n\",FILE_APPEND);}'\nfi\ncomposer install --no-interaction --no-dev --prefer-dist --optimize-autoloader\nphp artisan migrate --force\nphp artisan db:seed --force\ncat > .pterodactyl/start.sh <<'START'\n#!/bin/bash\nset -euo pipefail\ncd /home/container\nif [ -z \"${CLOUDFLARE_TUNNEL_TOKEN:-}\" ]; then echo 'CLOUDFLARE_TUNNEL_TOKEN is required.' >&2; exit 1; fi\n.pterodactyl/bin/cloudflared tunnel --no-autoupdate run --token \"$CLOUDFLARE_TUNNEL_TOKEN\" &\nTUNNEL_PID=$!\nphp artisan serve --host=0.0.0.0 --port=\"${SERVER_PORT:-8080}\" &\nAPP_PID=$!\nstop(){ kill -TERM \"$APP_PID\" \"$TUNNEL_PID\" 2>/dev/null || true; wait || true; }\ntrap stop TERM INT\nif wait -n \"$APP_PID\" \"$TUNNEL_PID\"; then STATUS=0; else STATUS=$?; fi\nstop\nexit \"$STATUS\"\nSTART\nchmod 0755 .pterodactyl/start.sh\necho 'Server running'",
+      "container": "ghcr.io/parkervcp/yolks:php_8.3",
+      "entrypoint": "bash"
+    }
+  },
+  "variables": [
+    {
+      "name": "Application port",
+      "description": "Pterodactyl allocation port used by Laravel and as the Cloudflare tunnel origin port.",
+      "env_variable": "SERVER_PORT",
+      "default_value": "8080",
+      "user_viewable": true,
+      "user_editable": false,
+      "rules": "required|integer|between:1024,65535",
+      "field_type": "text"
+    },
+    {
+      "name": "Git repository",
+      "description": "HTTPS or SSH URL of the Laravel app source.",
+      "env_variable": "GIT_REPOSITORY",
+      "default_value": "https://github.com/dfcgaming/sportapp.git",
+      "user_viewable": true,
+      "user_editable": false,
+      "rules": "required|string|max:255",
+      "field_type": "text"
+    },
+    {
+      "name": "Git branch",
+      "description": "Branch to install.",
+      "env_variable": "GIT_BRANCH",
+      "default_value": "main",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:100",
+      "field_type": "text"
+    },
+    {
+      "name": "Public app URL",
+      "description": "HTTPS public hostname routed to the tunnel, e.g. https://sportapp.example.com.",
+      "env_variable": "APP_URL",
+      "default_value": "https://sportapp.example.com",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|url|max:255",
+      "field_type": "text"
+    },
+    {
+      "name": "Cloudflare Tunnel token",
+      "description": "Token for a remotely managed Cloudflare Tunnel whose public hostname targets http://localhost:8080.",
+      "env_variable": "CLOUDFLARE_TUNNEL_TOKEN",
+      "default_value": "",
+      "user_viewable": false,
+      "user_editable": true,
+      "rules": "required|string|max:500",
+      "field_type": "text"
+    },
+    {
+      "name": "First username",
+      "description": "First app login username.",
+      "env_variable": "SPORT_USER_1_USERNAME",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:80",
+      "field_type": "text"
+    },
+    {
+      "name": "First password",
+      "description": "First app login password. Set a unique strong password.",
+      "env_variable": "SPORT_USER_1_PASSWORD",
+      "default_value": "",
+      "user_viewable": false,
+      "user_editable": true,
+      "rules": "required|string|min:12|max:255",
+      "field_type": "text"
+    },
+    {
+      "name": "Second username",
+      "description": "Second app login username.",
+      "env_variable": "SPORT_USER_2_USERNAME",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:80",
+      "field_type": "text"
+    },
+    {
+      "name": "Second password",
+      "description": "Second app login password. Set a unique strong password.",
+      "env_variable": "SPORT_USER_2_PASSWORD",
+      "default_value": "",
+      "user_viewable": false,
+      "user_editable": true,
+      "rules": "required|string|min:12|max:255",
+      "field_type": "text"
+    }
+  ]
+}
