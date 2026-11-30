@@ -7,7 +7,7 @@
   "exported_at": "2026-11-30T00:00:00+01:00",
   "name": "Laravel Sportmaat + Cloudflare Tunnel",
   "author": "info@sitenomads.nl",
-  "description": "Laravel 12 sports availability scheduler with an outbound Cloudflare Tunnel in the same container.",
+  "description": "Laravel 12 sports scheduler with Cloudflare Tunnel. Uses Pterodactyl allocation port.",
   "features": null,
   "docker_images": {
     "PHP 8.3 (Parkervcp)": "ghcr.io/parkervcp/yolks:php_8.3"
@@ -32,16 +32,6 @@
     }
   },
   "variables": [
-    {
-      "name": "Application port",
-      "description": "Pterodactyl allocation port used by Laravel and as the Cloudflare tunnel origin port.",
-      "env_variable": "SERVER_PORT",
-      "default_value": "8080",
-      "user_viewable": true,
-      "user_editable": false,
-      "rules": "required|integer|between:1024,65535",
-      "field_type": "text"
-    },
     {
       "name": "Git repository",
       "description": "HTTPS or SSH URL of the Laravel app source.",
