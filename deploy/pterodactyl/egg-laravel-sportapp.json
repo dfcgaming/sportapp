@@ -6,7 +6,7 @@
   },
   "exported_at": "2026-11-30T00:00:00+01:00",
   "name": "Laravel Sportmaat + Cloudflare Tunnel",
-  "author": "dfcgaming",
+  "author": "info@sitenomads.nl",
   "description": "Laravel 12 sports availability scheduler with an outbound Cloudflare Tunnel in the same container.",
   "features": null,
   "docker_images": {
